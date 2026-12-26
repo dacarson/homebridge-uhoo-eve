@@ -1,0 +1,40 @@
+{
+  "pluginAlias": "UhooEve",
+  "pluginType": "platform",
+  "singular": true,
+  "headerDisplay": "Sign in with the same email and password as the uHoo phone app.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": { "title": "Name", "type": "string", "default": "uHoo", "required": true },
+      "username": { "title": "uHoo email", "type": "string", "format": "email", "required": true },
+      "password": { "title": "uHoo password", "type": "string", "required": true },
+      "co2Accessory": {
+        "title": "Add a second accessory for the CO2 graph",
+        "description": "Eve can only graph CO2 on an accessory that looks like the original Eve Room. This one repeats the temperature and humidity, which Eve requires.",
+        "type": "boolean",
+        "default": true
+      },
+      "co2Alert": {
+        "title": "CO2 alert level (ppm)",
+        "type": "integer", "default": 1500, "minimum": 500, "maximum": 10000
+      },
+      "historyDays": {
+        "title": "Days of past readings to load into Eve on first run",
+        "type": "integer", "default": 14, "minimum": 0, "maximum": 27
+      },
+      "pollSeconds": {
+        "title": "Seconds between updates",
+        "type": "integer", "default": 60, "minimum": 60, "maximum": 3600
+      }
+    }
+  },
+  "layout": [
+    "username",
+    { "key": "password", "type": "password" },
+    {
+      "type": "fieldset", "title": "Options", "expandable": true, "expanded": false,
+      "items": ["name", "co2Accessory", "co2Alert", "historyDays", "pollSeconds"]
+    }
+  ]
+}

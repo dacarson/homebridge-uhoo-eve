@@ -1,0 +1,39 @@
+{
+  "name": "homebridge-uhoo-eve",
+  "displayName": "uHoo with Eve history",
+  "version": "1.0.0",
+  "description": "uHoo air quality sensor for HomeKit, with history graphs in the Eve app. Talks directly to uHoo's server.",
+  "main": "index.js",
+  "license": "MIT",
+  "keywords": [
+    "homebridge-plugin",
+    "uhoo",
+    "air quality",
+    "eve",
+    "co2"
+  ],
+  "engines": {
+    "node": ">=18",
+    "homebridge": "^1.6.0 || ^2.0.0"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "config.schema.json",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "author": "dacarson",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dacarson/homebridge-uhoo-eve.git"
+  },
+  "homepage": "https://github.com/dacarson/homebridge-uhoo-eve#readme",
+  "bugs": {
+    "url": "https://github.com/dacarson/homebridge-uhoo-eve/issues"
+  }
+}
