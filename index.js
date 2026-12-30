@@ -2,7 +2,7 @@
 const crypto = require('crypto');
 const path = require('path');
 const { version } = require('./package.json');
-const { EveHistory, HistoryStore, STEP, average, eveUuid } = require('./lib/history');
+const { EVE_ROOM, EVE_WEATHER, EveHistory, HistoryStore, STEP, average, eveUuid } = require('./lib/history');
 const { LIMITS, airQuality, clean, toDensity, usesFahrenheit } = require('./lib/readings');
 const { Uhoo } = require('./lib/uhoo');
 
@@ -37,15 +37,15 @@ class Sensor {
     this.syncAfter = 0;
 
     this.addMain();
-    if (platform.co2Accessory) {
-      this.addCo2();
+    if (platform.pressureAccessory) {
+      this.addPressure();
     }
   }
 
-  /** Everything the uHoo measures. In Eve this looks like an Eve Room with air pressure. */
+  /** Everything except air pressure. In Eve this looks like a second-generation Eve Room. */
   addMain() {
     const { Service, Characteristic: C } = this.platform.hap;
-    const accessory = this.platform.accessory(this.serial, this.name, this.serial);
+    const accessory = this.platform.accessory(`${this.serial}-AIR`, this.name);
 
     const air = this.service(accessory, Service.AirQualitySensor, 'Air Quality');
     this.show(air, C.AirQuality, () => airQuality(this.reading, this.threshold));
@@ -57,10 +57,6 @@ class Sensor {
 
     this.addClimate(accessory);
 
-    const { AirPressureService, AirPressure } = this.platform.eve;
-    const pressure = this.service(accessory, AirPressureService, 'Air Pressure');
-    this.show(pressure, AirPressure, () => this.reading.pressure);
-
     const co2 = this.service(accessory, Service.CarbonDioxideSensor, 'Carbon Dioxide');
     this.show(co2, C.CarbonDioxideDetected, () => this.alarm('co2', this.platform.co2Alert));
     this.show(co2, C.CarbonDioxideLevel, () => this.reading.co2);
@@ -69,24 +65,19 @@ class Sensor {
     this.show(co, C.CarbonMonoxideDetected, () => this.alarm('co', LIMITS.co.min));
     this.show(co, C.CarbonMonoxideLevel, () => this.reading.co);
 
-    this.addHistory(accessory, ['temp', 'humidity', 'pressure', 'voc']);
+    this.addHistory(accessory, EVE_ROOM);
   }
 
-  /** Looks like an original Eve Room, the only kind for which Eve graphs ppm. */
-  addCo2() {
-    const { Service, Characteristic: C } = this.platform.hap;
-    const accessory = this.platform.accessory(`${this.serial}-CO2`, `${this.name} CO2`, `${this.serial}-CO2`);
-    const { EveRoomLevel, EveRoomData } = this.platform.eve;
-
-    const air = this.service(accessory, Service.AirQualitySensor, 'CO2');
-    this.show(air, C.AirQuality, () => airQuality(this.reading, this.threshold, ['co2']));
-    this.show(air, C.CarbonDioxideLevel, () => this.reading.co2);
-    this.show(air, EveRoomLevel, () => this.reading.co2);
-    this.characteristic(air, EveRoomData);
-    air.setPrimaryService(true);
+  /** On its own, because Eve shows no air quality graph for an accessory that also has this. */
+  addPressure() {
+    const accessory = this.platform.accessory(`${this.serial}-PRESSURE`, `${this.name} Pressure`);
+    const { AirPressureService, AirPressure } = this.platform.eve;
 
     this.addClimate(accessory);
-    this.addHistory(accessory, ['temp', 'humidity', 'co2', 'room']);
+    const pressure = this.service(accessory, AirPressureService, 'Air Pressure');
+    this.show(pressure, AirPressure, () => this.reading.pressure);
+
+    this.addHistory(accessory, EVE_WEATHER);
   }
 
   addClimate(accessory) {
@@ -234,7 +225,7 @@ class UhooPlatform {
       log.warn('Enter your uHoo email and password in the plugin settings');
       return;
     }
-    this.co2Accessory = config.co2Accessory !== false;
+    this.pressureAccessory = config.pressureAccessory !== false;
     this.co2Alert = number(config.co2Alert, 1500, 500, 10000);
     this.historyDays = number(config.historyDays, 14, 0, MAX_DAYS);
     this.pollMs = number(config.pollSeconds, 60, 60, 3600) * 1000;
@@ -265,12 +256,6 @@ class UhooPlatform {
     });
     return {
       AirPressure,
-      EveRoomLevel: define('Eve Air Quality', '10B', {
-        format: Formats.UINT16, unit: 'ppm', minValue: 0, maxValue: 5000, minStep: 1,
-      }),
-      EveRoomData: define('Eve Air Quality Data', '132', {
-        format: Formats.DATA, perms: [Perms.PAIRED_READ, Perms.HIDDEN],
-      }),
       AirPressureService: class extends Service {
         static UUID = eveUuid('00A');
         constructor(name, subtype) {
@@ -284,8 +269,8 @@ class UhooPlatform {
   configureAccessory(accessory) { this.cached.set(accessory.UUID, accessory); }
 
   /** Find or create an accessory. */
-  accessory(id, name, serial) {
-    const uuid = this.hap.uuid.generate(`${PLUGIN}:${id}`);
+  accessory(serial, name) {
+    const uuid = this.hap.uuid.generate(`${PLUGIN}:${serial}`);
     let accessory = this.cached.get(uuid);
     if (!accessory) {
       accessory = new this.api.platformAccessory(name, uuid, this.hap.Categories.SENSOR);

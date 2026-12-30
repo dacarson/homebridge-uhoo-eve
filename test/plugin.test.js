@@ -6,7 +6,7 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { test } = require('node:test');
-const { HistoryStore, SIZE, average } = require('../lib/history');
+const { EVE_ROOM, EVE_WEATHER, EveHistory, HistoryStore, SIZE, average } = require('../lib/history');
 const { airQuality, clean, usesFahrenheit } = require('../lib/readings');
 const { Uhoo, URLS, encryptPassword } = require('../lib/uhoo');
 
@@ -55,10 +55,60 @@ test('entry numbers keep rising when the history is full, and survive a restart'
   assert.deepStrictEqual([again.first, again.last, again.start, again.syncedTo], [store.first, store.last, t(0), t(SIZE + 100)]);
 });
 
+test('Eve gets the same bytes as from an Eve Room 2 and an Eve Weather', () => {
+  class Characteristic {
+    constructor(name, uuid) { this.UUID = uuid; }
+    onGet(f) { this.get = f; return this; }
+    onSet(f) { this.set = f; return this; }
+    updateValue() {}
+  }
+  class Service {
+    constructor(name, uuid) { this.UUID = uuid; this.all = []; }
+    testCharacteristic(T) { return this.all.some((c) => c.UUID === T.UUID); }
+    getCharacteristic(T) { return this.all.find((c) => c.UUID === T.UUID); }
+    addCharacteristic(T) { this.all.push(new T()); return this.all[this.all.length - 1]; }
+  }
+  const hap = { Characteristic, Service, Formats: {}, Perms: {} };
+  const store = new HistoryStore(temp('e.json'), log);
+  const t = 1766000400;
+  store.add([
+    { time: t, temp: 23.75, humidity: 53.28, pressure: 1010.8, voc: 31 / 4.57 },
+    { time: t + 600, temp: 23.75, humidity: 53.28, pressure: 1010.8, voc: 0 },
+    { time: t + 1200, temp: 23.75, humidity: 53.28 },
+  ], t + 1200);
+  const read = (series) => {
+    const accessory = { services: [], addService: (s) => s };
+    const history = new EveHistory(hap, accessory, store, series);
+    const hex = (s) => Buffer.from(s, 'base64').toString('hex');
+    history.request(Buffer.from('01ff01000000', 'hex').toString('base64'));
+    const status = hex(history.statusValue());
+    const b = hex(history.entriesValue());
+    const entries = [];
+    for (let o = 0; o < b.length; o += 2 * parseInt(b.slice(o, o + 2), 16)) {
+      entries.push(b.slice(o, o + 2 * parseInt(b.slice(o, o + 2), 16)));
+    }
+    assert.strictEqual(hex(history.entriesValue()), '00');
+    return [status, entries];
+  };
+
+  let [status, entries] = read(EVE_ROOM);
+  assert.ok(status.includes('070102020222022901250123022801'));
+  // Values of a real one, from https://github.com/simont77/fakegato-history/issues/107
+  assert.strictEqual(entries[1], '1502000000000000007f4709d0141f000054a80f01');
+  assert.strictEqual(entries[2], '1503000000580200007f4709d01405000054a80f01');
+  assert.strictEqual(entries[3], '1304000000b00400007b4709d0140054a80f01');
+
+  [status, entries] = read(EVE_WEATHER);
+  assert.ok(status.includes('03010202020302'));
+  assert.strictEqual(entries[1], '100200000000000000074709d0147c27');
+  assert.strictEqual(entries[3], '0e04000000b0040000034709d014');
+});
+
 test('signing in, saved token, expired token, wrong password', async (t) => {
   const seen = [];
   let valid = 'T1';
   let good = true;
+  let refuse = 401;
   const server = http.createServer((req, res) => {
     seen.push(`${req.method} ${req.url}`);
     const reply = (status, body) => { res.statusCode = status; res.end(JSON.stringify(body)); };
@@ -67,7 +117,7 @@ test('signing in, saved token, expired token, wrong password', async (t) => {
     if (req.url === '/user') reply(200, { uId: 'u' });
     else if (req.url === '/verifyemail') reply(good ? 200 : 404, good ? { code: 'c' } : { message: 'Invalid credentials.' });
     else if (req.url === '/login') reply(200, { token: 'no', refreshToken: valid });
-    else if (req.headers.authorization !== `Bearer ${valid}`) reply(401, {});
+    else if (req.headers.authorization !== `Bearer ${valid}`) reply(refuse, { errors: [{ message: 'expired' }] });
     else if (req.url === '/getminutedata') reply(404, { message: 'Device Has No Data' });
     else reply(200, { devices: [] });
   });
@@ -93,6 +143,16 @@ test('signing in, saved token, expired token, wrong password', async (t) => {
   valid = 'T2';
   await second.latest(); // signs in again by itself
   assert.strictEqual(second.token, 'T2');
+
+  valid = 'T2b';
+  refuse = 403;
+  second.signedInAt = Date.now() - 10 * 60 * 1000; // as long as uHoo's sign-ins last
+  await second.latest();
+  assert.strictEqual(second.token, 'T2b');
+  valid = 'other'; // refused although just signed in: do not keep signing in
+  seen.length = 0;
+  await assert.rejects(second.latest(), /403/);
+  assert.deepStrictEqual(seen, ['GET /allconsumerdata']);
 
   valid = 'T3';
   good = false;

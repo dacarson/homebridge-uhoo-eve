@@ -1,7 +1,7 @@
 {
   "name": "homebridge-uhoo-eve",
   "displayName": "uHoo with Eve history",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "uHoo air quality sensor for HomeKit, with history graphs in the Eve app. Talks directly to uHoo's server.",
   "main": "index.js",
   "license": "MIT",

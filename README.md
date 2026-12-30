@@ -32,13 +32,14 @@ Homebridge keeps the password unencrypted in `config.json`, as it does for every
 
 | Reading | Current value | Graph in Eve |
 | --- | --- | --- |
-| Temperature, humidity, air pressure | yes | yes |
-| VOC | yes | yes |
-| CO2 | yes | yes, on the second accessory |
+| Temperature, humidity | yes | yes |
+| Air pressure | yes, on the second accessory | yes, on the second accessory |
+| VOC | yes | yes, as Eve's Air Quality graph |
+| CO2 | yes | no: Eve stopped graphing it for anything but its own old sensors |
 | PM2.5, ozone, NO2, CO | yes | no: Eve has no known history type for them |
 
-- **Two accessories.** Eve only graphs ppm for something that looks like the original Eve Room, so CO2 has its own accessory. It repeats temperature and humidity because Eve requires them. You can turn it off in the settings.
-- **Label.** Eve may call the CO2 graph "Air Quality". CO2 below 450 ppm is drawn as 450, because Eve can leave gaps below that.
+- **Two accessories.** Eve is strict about which combinations of readings it graphs. The main accessory sends the same history as a second-generation Eve Room, which has no air pressure, so that has its own accessory. It repeats temperature and humidity. You can turn it off in the settings.
+- **VOC of 0** is drawn as about 1 ppb, because Eve shows nothing for 0.
 - **Past readings.** The first run loads 14 days, which takes a few minutes. Later runs fill any gap left while Homebridge was off.
 - **Apple's Home app** shows current values only, and does not show air pressure.
 
@@ -47,7 +48,7 @@ Homebridge keeps the password unencrypted in `config.json`, as it does for every
 | Setting | Default | |
 | --- | --- | --- |
 | `username`, `password` | | as in the uHoo app |
-| `co2Accessory` | `true` | the second accessory, for the CO2 graph |
+| `pressureAccessory` | `true` | the second accessory, for air pressure |
 | `co2Alert` | `1500` | ppm at which HomeKit reports high CO2 |
 | `historyDays` | `14` | days loaded on first run, 0 to 27 |
 | `pollSeconds` | `60` | time between updates |
@@ -61,6 +62,10 @@ Air quality is the worst of PM2.5, VOC, CO2, CO, ozone and NO2, judged by the li
 - *sign-in failed* in the log: check the email and password. After a failure it waits 15 minutes; restart Homebridge to try at once.
 - *No Response* in HomeKit: uHoo has had no new reading for 30 minutes.
 - To load the past again, stop Homebridge, delete `uhoo-eve-history-*.json` from its storage folder, remove the accessories from Homebridge's cache, and start it.
+
+## Updating from 1.0
+
+Version 1.1 replaces both accessories with new ones, so that Eve loads their history from the beginning. Put them in their rooms again, and add them again to any scenes or automations. The history itself is kept.
 
 ## Credits
 
